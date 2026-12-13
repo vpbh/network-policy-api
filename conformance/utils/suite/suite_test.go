@@ -61,3 +61,21 @@ func TestParseImplementationEmptyContact(t *testing.T) {
 		t.Errorf("expected contacts [a b], got %v", impl.Contact)
 	}
 }
+
+func TestParseSkipTests(t *testing.T) {
+	flags := []string{
+		"",
+		"a",
+		"b,c,d",
+	}
+
+	tests := [][]string{nil, {"a"}, {"b", "c", "d"}}
+
+	for i, f := range flags {
+		expect := tests[i]
+		got := ParseSkipTests(f)
+		if !reflect.DeepEqual(got, expect) {
+			t.Errorf("Unexpected tests from flags '%s', expected: %v, got: %v", f, expect, got)
+		}
+	}
+}
