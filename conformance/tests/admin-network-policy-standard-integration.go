@@ -48,6 +48,8 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 		// "deny" and are updated to "pass" below, while draco-malfoy-1 is left to the "accept" rules at index 1;
 		// harry-potter-0 ('isolated') is the only pod selected by the network policy, so harry-potter-1 is left to
 		// the baseline CNP.
+		// The baseline CNP accepts TCP port 8080, which the network policy does not allow: that "accept" must only
+		// show on pods that no network policy selects.
 		// The base pods are shared by every test, so always strip the labels added below.
 		t.Cleanup(func() {
 			kubernetes.RemovePodLabel(t, s.Client, "network-policy-conformance-slytherin", "draco-malfoy-0", conformanceRoleLabel, s.TimeoutConfig.GetTimeout)
@@ -100,7 +102,8 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 			// ingress rule at index 0 passes traffic from draco-malfoy-0 on to the network policy, which allows TCP port 80 -> ALLOWED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
 				serverPod.Status.PodIP, int32(80), s.TimeoutConfig, true)
-			// the network policy does not allow TCP port 8080, so harry-potter-0 is isolated on it -> DENIED
+			// the network policy does not allow TCP port 8080, so harry-potter-0 is isolated on it, and the `default` baseline
+			// CNP ingress rule at index 0 (allow-ingress-from-slytherin-at-port-8080) cannot override that -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
 				serverPod.Status.PodIP, int32(8080), s.TimeoutConfig, false)
 			// ingress rule at index 1 (accept-all-ingress-from-slytherin) accepts traffic from draco-malfoy-1, so the
@@ -111,9 +114,12 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 			// harry-potter-1 is our server pod in gryffindor namespace, not selected by the network policy
 			serverPod = kubernetes.GetPod(t, s.Client, "network-policy-conformance-gryffindor", "harry-potter-1", s.TimeoutConfig.GetTimeout)
 			// ingress rule at index 0 passes traffic from draco-malfoy-0 and no network policy selects harry-potter-1, so
-			// the `default` baseline CNP ingress rule at index 0 (deny-all-ingress-from-slytherin) applies -> DENIED
+			// the `default` baseline CNP ingress rule at index 1 (deny-all-ingress-from-slytherin) applies -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
 				serverPod.Status.PodIP, int32(80), s.TimeoutConfig, false)
+			// on TCP port 8080 the `default` baseline CNP ingress rule at index 0 applies to the same traffic -> ALLOWED
+			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
+				serverPod.Status.PodIP, int32(8080), s.TimeoutConfig, true)
 			// ingress rule at index 1 accepts traffic from draco-malfoy-1, so the baseline CNP is not consulted -> ALLOWED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-1", "tcp",
 				serverPod.Status.PodIP, int32(80), s.TimeoutConfig, true)
@@ -136,7 +142,8 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 			// egress rule at index 0 passes traffic to draco-malfoy-0 on to the network policy, which allows TCP port 80 -> ALLOWED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-0", "tcp",
 				delegatedPod.Status.PodIP, int32(80), s.TimeoutConfig, true)
-			// the network policy does not allow TCP port 8080, so harry-potter-0 is isolated on it -> DENIED
+			// the network policy does not allow TCP port 8080, so harry-potter-0 is isolated on it, and the `default` baseline
+			// CNP egress rule at index 0 (allow-egress-to-slytherin-at-port-8080) cannot override that -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-0", "tcp",
 				delegatedPod.Status.PodIP, int32(8080), s.TimeoutConfig, false)
 			// egress rule at index 1 (accept-all-egress-to-slytherin) accepts traffic to draco-malfoy-1, so the
@@ -146,9 +153,12 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 
 			// harry-potter-1 is our client pod in gryffindor namespace, not selected by the network policy
 			// egress rule at index 0 passes traffic to draco-malfoy-0 and no network policy selects harry-potter-1, so
-			// the `default` baseline CNP egress rule at index 0 (deny-all-egress-to-slytherin) applies -> DENIED
+			// the `default` baseline CNP egress rule at index 1 (deny-all-egress-to-slytherin) applies -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-1", "tcp",
 				delegatedPod.Status.PodIP, int32(80), s.TimeoutConfig, false)
+			// on TCP port 8080 the `default` baseline CNP egress rule at index 0 applies to the same traffic -> ALLOWED
+			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-1", "tcp",
+				delegatedPod.Status.PodIP, int32(8080), s.TimeoutConfig, true)
 			// egress rule at index 1 accepts traffic to draco-malfoy-1, so the baseline CNP is not consulted -> ALLOWED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-1", "tcp",
 				acceptedPod.Status.PodIP, int32(80), s.TimeoutConfig, true)
@@ -170,9 +180,13 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 			// harry-potter-0 is our server pod in gryffindor namespace
 			serverPod := kubernetes.GetPod(t, s.Client, "network-policy-conformance-gryffindor", "harry-potter-0", s.TimeoutConfig.GetTimeout)
 			// ingress rule at index 0 passes traffic from draco-malfoy-0 and no network policy selects harry-potter-0 anymore,
-			// so the `default` baseline CNP ingress rule at index 0 (deny-all-ingress-from-slytherin) applies -> DENIED
+			// so the `default` baseline CNP ingress rule at index 1 (deny-all-ingress-from-slytherin) applies -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
 				serverPod.Status.PodIP, int32(80), s.TimeoutConfig, false)
+			// TCP port 8080, denied while the network policy selected harry-potter-0, now follows the `default` baseline CNP
+			// ingress rule at index 0 (allow-ingress-from-slytherin-at-port-8080) -> ALLOWED
+			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-slytherin", "draco-malfoy-0", "tcp",
+				serverPod.Status.PodIP, int32(8080), s.TimeoutConfig, true)
 		})
 
 		t.Run("Should support a 'pass-egress' policy for admin CNP and respect the match for baseline cluster network policy", func(t *testing.T) {
@@ -180,9 +194,13 @@ var CNPAdminTierIntegration = suite.ConformanceTest{
 			// draco-malfoy-0 is our server pod in slytherin namespace
 			serverPod := kubernetes.GetPod(t, s.Client, "network-policy-conformance-slytherin", "draco-malfoy-0", s.TimeoutConfig.GetTimeout)
 			// egress rule at index 0 passes traffic to draco-malfoy-0 and no network policy selects harry-potter-0 anymore,
-			// so the `default` baseline CNP egress rule at index 0 (deny-all-egress-to-slytherin) applies -> DENIED
+			// so the `default` baseline CNP egress rule at index 1 (deny-all-egress-to-slytherin) applies -> DENIED
 			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-0", "tcp",
 				serverPod.Status.PodIP, int32(80), s.TimeoutConfig, false)
+			// TCP port 8080, denied while the network policy selected harry-potter-0, now follows the `default` baseline CNP
+			// egress rule at index 0 (allow-egress-to-slytherin-at-port-8080) -> ALLOWED
+			kubernetes.PokeServer(t, s.ClientSet, &s.KubeConfig, "network-policy-conformance-gryffindor", "harry-potter-0", "tcp",
+				serverPod.Status.PodIP, int32(8080), s.TimeoutConfig, true)
 		})
 	},
 }

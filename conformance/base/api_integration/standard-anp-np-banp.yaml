@@ -107,6 +107,21 @@ spec:
         matchLabels:
           conformance-house: gryffindor
   ingress:
+  # The network policy does not allow TCP port 8080: this rule only applies to pods that no network policy selects.
+  - name: "allow-ingress-from-slytherin-at-port-8080"
+    action: "Accept"
+    from:
+    - pods:
+        namespaceSelector:
+          matchLabels:
+            conformance-house: slytherin
+        podSelector:
+          matchLabels:
+            conformance-house: slytherin
+    protocols:
+    - tcp:
+        destinationPort:
+          number: 8080
   - name: "deny-all-ingress-from-slytherin"
     action: "Deny"
     from:
@@ -118,6 +133,21 @@ spec:
           matchLabels:
             conformance-house: slytherin
   egress:
+  # The network policy does not allow TCP port 8080: this rule only applies to pods that no network policy selects.
+  - name: "allow-egress-to-slytherin-at-port-8080"
+    action: "Accept"
+    to:
+    - pods:
+        namespaceSelector:
+          matchLabels:
+            conformance-house: slytherin
+        podSelector:
+          matchLabels:
+            conformance-house: slytherin
+    protocols:
+    - tcp:
+        destinationPort:
+          number: 8080
   - name: "deny-all-egress-to-slytherin"
     action: "Deny"
     to:
